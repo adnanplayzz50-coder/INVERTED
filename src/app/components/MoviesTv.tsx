@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Film, Tv, ShieldCheck, Play, X, Clapperboard, ChevronDown } from "lucide-react";
+import { Film, Tv, ShieldCheck, Play, X, Clapperboard, ChevronDown, Search } from "lucide-react";
 
 type Kind = "movie" | "tv";
 type FeedItem = { imdb_id?: string; tmdb_id?: string; quality?: string; title?: string };
@@ -10,6 +10,7 @@ type Selected = { id: string; kind: Kind; title: string };
 export default function MoviesTv() {
   const [kind, setKind] = useState<Kind>("movie");
   const [items, setItems] = useState<FeedItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -42,6 +43,15 @@ export default function MoviesTv() {
   }
 
   useEffect(() => { void loadFeed("movie"); }, []);
+
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
+  const filteredItems = normalizedQuery
+    ? items.filter(item => {
+        const title = item.title || "";
+        const ids = [item.imdb_id, item.tmdb_id].filter(Boolean).join(" ");
+        return `${title} ${ids}`.toLocaleLowerCase().includes(normalizedQuery);
+      })
+    : items;
 
   function changeKind(next: Kind) {
     setKind(next);
@@ -106,10 +116,23 @@ export default function MoviesTv() {
       </div>
 
       {error && <p role="alert" className="mb-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
+      <div className="surface mb-4 flex items-center gap-3 px-4 py-3 focus-within:border-red-500/40">
+        <Search size={18} className="shrink-0 text-zinc-500"/>
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={event => setSearchQuery(event.target.value)}
+          placeholder={`Search ${kind === "movie" ? "movies" : "series"} by title or ID…`}
+          aria-label={`Search ${kind === "movie" ? "movies" : "series"}`}
+          className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-zinc-600"
+        />
+        {searchQuery && <button type="button" onClick={() => setSearchQuery("")} className="text-xs text-zinc-500 hover:text-white">Clear</button>}
+      </div>
       {loading ? <div className="surface p-10 text-center text-sm text-zinc-400">Loading latest {kind === "movie" ? "movies" : "series"}…</div> :
-        items.length ? <>
+        filteredItems.length ? <>
+          <p className="mb-3 text-xs text-zinc-500">{normalizedQuery ? `${filteredItems.length} matching title${filteredItems.length === 1 ? "" : "s"} in ${items.length} loaded` : `${items.length} titles loaded`}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((item, index) => {
+            {filteredItems.map((item, index) => {
               const id = item.imdb_id || item.tmdb_id || `unknown-${index}`;
               const title = item.title || (item.imdb_id ? `IMDb ${item.imdb_id}` : item.tmdb_id ? `TMDB ${item.tmdb_id}` : "Untitled");
               return <button key={id + "-" + index} onClick={() => choose(item)} disabled={!item.imdb_id && !item.tmdb_id} className="surface flex min-w-0 items-center gap-3 p-4 text-left transition hover:border-red-500/40 disabled:opacity-40">
@@ -121,7 +144,7 @@ export default function MoviesTv() {
             })}
           </div>
           <button onClick={() => void loadFeed(kind, page + 1, true)} disabled={loadingMore} className="btn-primary mx-auto mt-6 flex items-center gap-2 disabled:opacity-50">{loadingMore ? "Loading…" : "Load more"} <ChevronDown size={15}/></button>
-        </> : <div className="surface p-10 text-center text-sm text-zinc-500">Vidsrc did not return any titles for this feed.</div>
+        </> : <div className="surface p-10 text-center text-sm text-zinc-500">{normalizedQuery ? `No matches in the ${items.length} loaded titles. Try another title or load more pages.` : "Vidsrc did not return any titles for this feed."}</div>
       }
 
       {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 p-3 backdrop-blur-sm sm:p-8" onClick={() => {setSelected(null);setStreamUrl("");}}>
