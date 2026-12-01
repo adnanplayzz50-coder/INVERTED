@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-const BASE = "https://vidsrc.mov";
+const BASE = "https://vidsrc.sh";
 const validId = (value: unknown): value is string =>
   typeof value === "string" && (/^tt\d{5,12}$/.test(value) || /^\d{1,12}$/.test(value));
 
@@ -17,7 +17,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Page must be between 1 and 100." }, { status: 400 });
   }
 
-  const path = `/vapi/${type}/new${page === 1 ? "" : `/${page}`}`;
+  const path = type === "movie"
+    ? `/movies/latest/page-${page}.json`
+    : `/tvshows/latest/page-${page}.json`;
   try {
     const response = await fetch(BASE + path, {
       headers: { Accept: "application/json" },
