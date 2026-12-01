@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Film, Tv, ShieldCheck, Play, X, Clapperboard, ChevronDown, Search } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Film, Tv, ShieldCheck, Play, X, Clapperboard, Search } from "lucide-react";
 
 type Kind = "movie" | "tv";
 type FeedItem = { imdb_id?: string; tmdb_id?: string; quality?: string; title?: string };
@@ -11,9 +11,10 @@ export default function MoviesTv() {
   const [kind, setKind] = useState<Kind>("movie");
   const [items, setItems] = useState<FeedItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [catalogueProgress, setCatalogueProgress] = useState(0);
+  const [catalogueTotalPages, setCatalogueTotalPages] = useState(0);
+  const loadGeneration = useRef(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Selected | null>(null);
   const [season, setSeason] = useState("1");
@@ -22,27 +23,63 @@ export default function MoviesTv() {
   const [playerError, setPlayerError] = useState("");
   const [playerLoading, setPlayerLoading] = useState(false);
 
-  async function loadFeed(nextKind: Kind, nextPage = 1, append = false) {
-    if (append) setLoadingMore(true);
-    else setLoading(true);
+  async function loadEntireCatalogue(nextKind: Kind) {
+    const generation = ++loadGeneration.current;
+    setLoading(true);
     setError("");
+    setItems([]);
+    setCatalogueProgress(0);
+    setCatalogueTotalPages(0);
+
     try {
-      const response = await fetch(`/api/vidsrc?type=${nextKind}&page=${nextPage}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load the Vidsrc feed.");
-      const result: FeedItem[] = Array.isArray(data.results) ? data.results : [];
-      setItems(current => append ? [...current, ...result] : result);
-      setPage(nextPage);
+      const fetchPage = async (pageNumber: number) => {
+        const response = await fetch(`/api/vidsrc?type=${nextKind}&page=${pageNumber}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `Could not load catalogue page ${pageNumber}.`);
+        return data as { results?: FeedItem[]; pages?: number };
+      };
+
+      const firstPage = await fetchPage(1);
+      if (generation !== loadGeneration.current) return;
+      const totalPages = Math.max(1, Number(firstPage.pages) || 1);
+      const firstResults = Array.isArray(firstPage.results) ? firstPage.results : [];
+      setItems(firstResults);
+      setCatalogueProgress(1);
+      setCatalogueTotalPages(totalPages);
+
+      // Load every page in small batches to avoid flooding the feed provider.
+      const batchSize = 8;
+      for (let first = 2; first <= totalPages; first += batchSize) {
+        const pageNumbers = Array.from(
+          { length: Math.min(batchSize, totalPages - first + 1) },
+          (_, index) => first + index
+        );
+        const batch = await Promise.all(pageNumbers.map(fetchPage));
+        if (generation !== loadGeneration.current) return;
+        const batchItems = batch.flatMap(pageData =>
+          Array.isArray(pageData.results) ? pageData.results : []
+        );
+        setItems(current => {
+          const seen = new Set(current.map(item => item.imdb_id || item.tmdb_id).filter(Boolean));
+          return [...current, ...batchItems.filter(item => {
+            const id = item.imdb_id || item.tmdb_id;
+            if (!id || seen.has(id)) return false;
+            seen.add(id);
+            return true;
+          })];
+        });
+        setCatalogueProgress(Math.min(totalPages, first + pageNumbers.length - 1));
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load titles.");
-      if (!append) setItems([]);
+      if (generation === loadGeneration.current) {
+        setError(err instanceof Error ? err.message : "Could not load the complete catalogue.");
+      }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (generation === loadGeneration.current) setLoading(false);
     }
   }
 
-  useEffect(() => { void loadFeed("movie"); }, []);
+  useEffect(() => { void loadEntireCatalogue("movie"); }, []);
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
   const filteredItems = normalizedQuery
@@ -57,7 +94,7 @@ export default function MoviesTv() {
     setKind(next);
     setSelected(null);
     setStreamUrl("");
-    void loadFeed(next, 1, false);
+    void loadEntireCatalogue(next);
   }
 
   async function play(kindToPlay: Kind, id: string, s?: string, e?: string) {
@@ -112,7 +149,7 @@ export default function MoviesTv() {
 
       <div className="surface mb-5 flex items-center gap-3 p-4 text-sm text-zinc-400">
         <ShieldCheck size={18} className="shrink-0 text-emerald-400"/>
-        <span>Vidsrc feed connected · Latest {kind === "movie" ? "movies" : "series"} · Popup and top-navigation restrictions are enabled in the player.</span>
+        <span>Vidsrc full catalogue · All available {kind === "movie" ? "movies" : "series"} · Popup and top-navigation restrictions are enabled in the player.</span>
       </div>
 
       {error && <p role="alert" className="mb-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
@@ -128,9 +165,9 @@ export default function MoviesTv() {
         />
         {searchQuery && <button type="button" onClick={() => setSearchQuery("")} className="text-xs text-zinc-500 hover:text-white">Clear</button>}
       </div>
-      {loading ? <div className="surface p-10 text-center text-sm text-zinc-400">Loading latest {kind === "movie" ? "movies" : "series"}…</div> :
+      {loading ? <div className="surface p-10 text-center text-sm text-zinc-400">Loading full {kind === "movie" ? "movie" : "series"} catalogue… {catalogueProgress}{catalogueTotalPages ? ` / ${catalogueTotalPages} pages` : " · discovering total pages"}</div> :
         filteredItems.length ? <>
-          <p className="mb-3 text-xs text-zinc-500">{normalizedQuery ? `${filteredItems.length} matching title${filteredItems.length === 1 ? "" : "s"} in ${items.length} loaded` : `${items.length} titles loaded`}</p>
+          <p className="mb-3 text-xs text-zinc-500">{normalizedQuery ? `${filteredItems.length} matching title${filteredItems.length === 1 ? "" : "s"} across the full catalogue` : `${items.length} titles in the full catalogue`}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filteredItems.map((item, index) => {
               const id = item.imdb_id || item.tmdb_id || `unknown-${index}`;
@@ -143,8 +180,7 @@ export default function MoviesTv() {
               </button>;
             })}
           </div>
-          <button onClick={() => void loadFeed(kind, page + 1, true)} disabled={loadingMore} className="btn-primary mx-auto mt-6 flex items-center gap-2 disabled:opacity-50">{loadingMore ? "Loading…" : "Load more"} <ChevronDown size={15}/></button>
-        </> : <div className="surface p-10 text-center text-sm text-zinc-500">{normalizedQuery ? `No matches in the ${items.length} loaded titles. Try another title or load more pages.` : "Vidsrc did not return any titles for this feed."}</div>
+        </> : <div className="surface p-10 text-center text-sm text-zinc-500">{normalizedQuery ? `No matches across the ${items.length} catalogue titles.` : "Vidsrc did not return any titles for this feed."}</div>
       }
 
       {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 p-3 backdrop-blur-sm sm:p-8" onClick={() => {setSelected(null);setStreamUrl("");}}>
