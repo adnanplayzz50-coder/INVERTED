@@ -22,15 +22,10 @@ export async function GET() {
     ["AI_API_KEY", "AI_API_URL", "AI_MODEL"],
     "Add the server-side AI provider endpoint, API key and model in Vercel."
   );
-  const security = checkVariables(
-    ["SITE_PASSWORD", "AUTH_SECRET"],
-    "Add SITE_PASSWORD and AUTH_SECRET. AUTH_SECRET must contain at least 32 characters."
-  );
-  if (security.status === "configured" && (process.env.AUTH_SECRET?.length ?? 0) < 32) {
-    security.status = "incomplete";
-    security.message = "AUTH_SECRET must be at least 32 characters long.";
-    security.missing = ["AUTH_SECRET (at least 32 characters)"];
-  }
+  const security: Check = {
+    status: "configured",
+    message: "The site is public. No password or login session is required."
+  };
 
   const supabaseVars = ["SUPABASE_SERVICE_ROLE_KEY"];
   const hasUrl = Boolean((process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL)?.trim());
