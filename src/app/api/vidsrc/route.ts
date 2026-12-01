@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (type !== "movie" && type !== "tv") {
     return NextResponse.json({ error: "Choose movie or tv." }, { status: 400 });
   }
-  if (!Number.isInteger(page) || page < 1 || page > 10000) {
+  if (!Number.isInteger(page) || page < 1 || page < 1) {
     return NextResponse.json({ error: "Page must be a positive integer." }, { status: 400 });
   }
 
