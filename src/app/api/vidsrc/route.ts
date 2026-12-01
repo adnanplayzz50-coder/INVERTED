@@ -13,8 +13,8 @@ export async function GET(request: NextRequest) {
   if (type !== "movie" && type !== "tv") {
     return NextResponse.json({ error: "Choose movie or tv." }, { status: 400 });
   }
-  if (!Number.isInteger(page) || page < 1 || page > 100) {
-    return NextResponse.json({ error: "Page must be between 1 and 100." }, { status: 400 });
+  if (!Number.isInteger(page) || page < 1 || page > 10000) {
+    return NextResponse.json({ error: "Page must be a positive integer." }, { status: 400 });
   }
 
   const path = type === "movie"
@@ -36,7 +36,8 @@ export async function GET(request: NextRequest) {
       quality: typeof item.quality === "string" ? item.quality.slice(0, 20) : undefined,
       title: typeof item.title === "string" ? item.title.slice(0, 180) : undefined
     })).filter((item: { imdb_id?: string; tmdb_id?: string }) => item.imdb_id || item.tmdb_id);
-    return NextResponse.json({ type, page, results }, {
+    const pages = Number.isInteger(payload.pages) && payload.pages > 0 ? payload.pages : page;
+    return NextResponse.json({ type, page, pages, results }, {
       headers: { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=1800" }
     });
   } catch {
