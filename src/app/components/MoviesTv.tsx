@@ -11,6 +11,7 @@ export default function MoviesTv() {
   const [kind, setKind] = useState<Kind>("movie");
   const [items, setItems] = useState<FeedItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(100);
   const [catalogueProgress, setCatalogueProgress] = useState(0);
   const [catalogueTotalPages, setCatalogueTotalPages] = useState(0);
   const loadGeneration = useRef(0);
@@ -89,6 +90,7 @@ export default function MoviesTv() {
         return `${title} ${ids}`.toLocaleLowerCase().includes(normalizedQuery);
       })
     : items;
+  const visibleItems = filteredItems.slice(0, visibleCount);
 
   function changeKind(next: Kind) {
     setKind(next);
@@ -169,7 +171,7 @@ export default function MoviesTv() {
         filteredItems.length ? <>
           <p className="mb-3 text-xs text-zinc-500">{normalizedQuery ? `${filteredItems.length} matching title${filteredItems.length === 1 ? "" : "s"} across the full catalogue` : `${items.length} titles in the full catalogue`}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredItems.map((item, index) => {
+            {visibleItems.map((item, index) => {
               const id = item.imdb_id || item.tmdb_id || `unknown-${index}`;
               const title = item.title || (item.imdb_id ? `IMDb ${item.imdb_id}` : item.tmdb_id ? `TMDB ${item.tmdb_id}` : "Untitled");
               return <button key={id + "-" + index} onClick={() => choose(item)} disabled={!item.imdb_id && !item.tmdb_id} className="surface flex min-w-0 items-center gap-3 p-4 text-left transition hover:border-red-500/40 disabled:opacity-40">
@@ -180,6 +182,7 @@ export default function MoviesTv() {
               </button>;
             })}
           </div>
+          {visibleItems.length < filteredItems.length && <button onClick={() => setVisibleCount(count => count + 100)} className="btn-primary mx-auto mt-6 block">Show more results ({filteredItems.length - visibleItems.length} remaining)</button>}
         </> : <div className="surface p-10 text-center text-sm text-zinc-500">{normalizedQuery ? `No matches across the ${items.length} catalogue titles.` : "Vidsrc did not return any titles for this feed."}</div>
       }
 
