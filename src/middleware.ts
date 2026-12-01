@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export function middleware(request: NextRequest) {
-  // INVERTED is public: no site password or session cookie is required.
-  if (request.nextUrl.pathname === "/login") {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
+export function middleware(_request: NextRequest) {
+  // No site authentication or login route is used.
   return NextResponse.next();
 }
 
